@@ -1,0 +1,8 @@
+# Python 生產測試程式依賴套件
+# tkinter 是 Python 內建模組，無需額外安裝
+
+# 打包工具
+pyinstaller>=6.0.0
+
+# 如果需要在沒有 tkinter 的環境中運行，可以安裝：
+# python -m pip install tk

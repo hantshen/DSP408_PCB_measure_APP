@@ -1,0 +1,1 @@
+pyinstaller --onefile --windowed --name "DSP408_PCB_measure_APP" test_app.py
