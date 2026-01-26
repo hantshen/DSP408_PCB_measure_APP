@@ -10,7 +10,7 @@ class TestApp:
     def __init__(self, root):
         self.root = root
         self.root.title("DSP408-裸板量測程式")
-        self.root.geometry("1000x750")
+        self.root.state('zoomed')  # 視窗最大化
         self.root.configure(bg='#f0f0f0')
         
         # 讀取配置檔案
@@ -19,6 +19,15 @@ class TestApp:
         
         # 儲存輸入欄位的字典
         self.entries = {}
+        
+        # Power LED 狀態 (初始為 FAIL)
+        self.power_led_state = "FAIL"
+        
+        # RM LED 狀態 (初始為 FAIL)
+        self.rm_led_state = "FAIL"
+        
+        # BT LED 狀態 (初始為 FAIL)
+        self.bt_led_state = "FAIL"
         
         # 創建 UI
         self.create_ui()
@@ -29,7 +38,7 @@ class TestApp:
             self.config.read('config.ini', encoding='utf-8')
         else:
             # 如果配置檔案不存在，創建預設配置
-            for i in range(1, 9):
+            for i in range(1, 5):
                 section = f'OUT{i}'
                 self.config[section] = {
                     'low_limit': '0.0',
@@ -55,17 +64,126 @@ class TestApp:
             bg='#f0f0f0',
             fg='#000000'
         )
-        title_label.grid(row=0, column=0, columnspan=2, pady=(0, 20))
+        title_label.grid(row=0, column=0, columnspan=5, pady=(0, 20))
+        
+        # Power LED 控制區域
+        power_led_frame = tk.Frame(main_frame, bg='#ffffff', relief=tk.RAISED, bd=2)
+        power_led_frame.grid(row=1, column=0, columnspan=5, pady=(0, 15), sticky='ew')
+        
+        # Power LED 標籤
+        power_led_label = tk.Label(
+            power_led_frame,
+            text="Power LED",
+            font=('Arial', 12, 'bold'),
+            bg='#ffffff',
+            fg='#000000'
+        )
+        power_led_label.pack(side=tk.LEFT, padx=(10, 20), pady=8)
+        
+        # Power LED 狀態按鈕 (初始為 FAIL/白色)
+        self.power_led_button = tk.Button(
+            power_led_frame,
+            text="FAIL",
+            font=('Arial', 11, 'bold'),
+            bg='#ffffff',
+            fg='#000000',
+            activebackground='#f0f0f0',
+            activeforeground='#000000',
+            padx=25,
+            pady=5,
+            relief=tk.RAISED,
+            bd=2,
+            command=self.toggle_power_led
+        )
+        self.power_led_button.pack(side=tk.LEFT, padx=5, pady=5)
+        
+        # RM LED 控制區域
+        rm_led_frame = tk.Frame(main_frame, bg='#ffffff', relief=tk.RAISED, bd=2)
+        rm_led_frame.grid(row=2, column=0, columnspan=5, pady=(0, 15), sticky='ew')
+        
+        # RM LED 標籤
+        rm_led_label = tk.Label(
+            rm_led_frame,
+            text="RM LCM",
+            font=('Arial', 12, 'bold'),
+            bg='#ffffff',
+            fg='#000000'
+        )
+        rm_led_label.pack(side=tk.LEFT, padx=(10, 20), pady=8)
+        
+        # RM LED 狀態按鈕 (初始為禁用/灰色)
+        self.rm_led_button = tk.Button(
+            rm_led_frame,
+            text="FAIL",
+            font=('Arial', 11, 'bold'),
+            bg='#e0e0e0',
+            fg='#999999',
+            activebackground='#e0e0e0',
+            activeforeground='#999999',
+            padx=25,
+            pady=5,
+            relief=tk.RAISED,
+            bd=2,
+            state='disabled',
+            command=self.toggle_rm_led
+        )
+        self.rm_led_button.pack(side=tk.LEFT, padx=5, pady=5)
+        
+        # RM 序號啟用 Checkbox
+        self.rm_sn_enabled = tk.BooleanVar(value=False)  # 預設為不啟用
+        self.rm_sn_checkbox = tk.Checkbutton(
+            rm_led_frame,
+            text="啟用 RM 序號",
+            variable=self.rm_sn_enabled,
+            font=('Arial', 10),
+            bg='#ffffff',
+            fg='#000000',
+            activebackground='#ffffff',
+            activeforeground='#000000',
+            command=self.toggle_rm_sn_field
+        )
+        self.rm_sn_checkbox.pack(side=tk.LEFT, padx=(20, 10), pady=5)
+        
+        # BT LED 控制區域
+        bt_led_frame = tk.Frame(main_frame, bg='#ffffff', relief=tk.RAISED, bd=2)
+        bt_led_frame.grid(row=3, column=0, columnspan=5, pady=(0, 15), sticky='ew')
+        
+        # BT LED 標籤
+        bt_led_label = tk.Label(
+            bt_led_frame,
+            text="BT LED",
+            font=('Arial', 12, 'bold'),
+            bg='#ffffff',
+            fg='#000000'
+        )
+        bt_led_label.pack(side=tk.LEFT, padx=(10, 20), pady=8)
+        
+        # BT LED 狀態按鈕 (初始為 FAIL/白色)
+        self.bt_led_button = tk.Button(
+            bt_led_frame,
+            text="FAIL",
+            font=('Arial', 11, 'bold'),
+            bg='#ffffff',
+            fg='#000000',
+            activebackground='#f0f0f0',
+            activeforeground='#000000',
+            padx=25,
+            pady=5,
+            relief=tk.RAISED,
+            bd=2,
+            command=self.toggle_bt_led
+        )
+        self.bt_led_button.pack(side=tk.LEFT, padx=5, pady=5)
         
         # 序列號輸入
         sn_label = tk.Label(
             main_frame, 
-            text="序列號:", 
+            text="PRE-序號:", 
             font=('Arial', 12),
             bg='#f0f0f0',
             fg='#000000'
         )
-        sn_label.grid(row=1, column=0, sticky='e', padx=(0, 10), pady=5)
+        sn_label.grid(row=4, column=0, sticky='e', padx=(0, 10), pady=5)
         
         self.sn_entry = tk.Entry(
             main_frame, 
@@ -75,46 +193,100 @@ class TestApp:
             insertbackground='#000000',
             width=30
         )
-        self.sn_entry.grid(row=1, column=1, sticky='w', pady=5)
+        self.sn_entry.grid(row=4, column=1, columnspan=4, sticky='w', pady=5)
         
-        # OUT1 ~ OUT8 輸入欄位
-        for i in range(1, 9):
-            row = i + 1
+        # RM 序號輸入
+        self.rm_sn_label = tk.Label(
+            main_frame, 
+            text="RM-序號:", 
+            font=('Arial', 12),
+            bg='#f0f0f0',
+            fg='#999999',  # 初始為灰色(禁用狀態)
+            state='disabled'
+        )
+        self.rm_sn_label.grid(row=5, column=0, sticky='e', padx=(0, 10), pady=5)
+        
+        self.rm_sn_entry = tk.Entry(
+            main_frame, 
+            font=('Arial', 12),
+            bg='#e0e0e0',  # 初始為灰色背景(禁用狀態)
+            fg='#999999',
+            insertbackground='#999999',
+            width=30,
+            state='disabled'  # 初始為禁用狀態
+        )
+        self.rm_sn_entry.grid(row=5, column=1, columnspan=4, sticky='w', pady=5)
+        
+        # OUT1 ~ OUT4 輸入欄位 (L / R)
+        for i in range(1, 5):
+            row = i + 5
             
-            # 標籤
+            # 輸出通道標籤
             label = tk.Label(
                 main_frame,
                 text=f"OUT{i}:",
-                font=('Arial', 12),
+                font=('Arial', 12, 'bold'),
                 bg='#f0f0f0',
                 fg='#000000'
             )
             label.grid(row=row, column=0, sticky='e', padx=(0, 10), pady=5)
             
-            # 輸入欄位
-            entry = tk.Entry(
+            # L 標籤
+            l_label = tk.Label(
+                main_frame,
+                text="L",
+                font=('Arial', 12),
+                bg='#f0f0f0',
+                fg='#000000'
+            )
+            l_label.grid(row=row, column=1, sticky='e', padx=(5, 2))
+            
+            # L 輸入欄位
+            l_entry = tk.Entry(
                 main_frame,
                 font=('Arial', 12),
                 bg='#ffffff',
                 fg='#000000',
                 insertbackground='#000000',
-                width=30
+                width=12
             )
-            entry.grid(row=row, column=1, sticky='w', pady=5)
-            entry.bind('<KeyRelease>', lambda e, idx=i: self.validate_value(idx))
+            l_entry.grid(row=row, column=2, sticky='w', pady=5)
+            l_entry.bind('<KeyRelease>', lambda e, idx=i, side='L': self.validate_value(idx, side))
+            self.entries[f'OUT{i}_L'] = l_entry
             
-            self.entries[f'OUT{i}'] = entry
+            # R 標籤
+            r_label = tk.Label(
+                main_frame,
+                text="R",
+                font=('Arial', 12),
+                bg='#f0f0f0',
+                fg='#000000'
+            )
+            r_label.grid(row=row, column=3, sticky='e', padx=(10, 2))
+            
+            # R 輸入欄位
+            r_entry = tk.Entry(
+                main_frame,
+                font=('Arial', 12),
+                bg='#ffffff',
+                fg='#000000',
+                insertbackground='#000000',
+                width=12
+            )
+            r_entry.grid(row=row, column=4, sticky='w', pady=5)
+            r_entry.bind('<KeyRelease>', lambda e, idx=i, side='R': self.validate_value(idx, side))
+            self.entries[f'OUT{i}_R'] = r_entry
         
-        # Measured 按鈕（移到 OUT8 下方）
+        # Measured 按鈕（移到 OUT4 下方）
         button_frame = tk.Frame(main_frame, bg='#f0f0f0')
-        button_frame.grid(row=10, column=0, columnspan=2, pady=(10, 0), sticky='w')
+        button_frame.grid(row=10, column=0, columnspan=5, pady=(10, 0), sticky='w')
         
         self.measured_button = tk.Button(
             button_frame,
             text="紀錄測量值",
             font=('Arial', 12, 'bold'),
             bg='#4CAF50',
-            fg='#ffffff',
+            fg='#000000',
             activebackground='#45a049',
             activeforeground='#ffffff',
             padx=30,
@@ -136,7 +308,7 @@ class TestApp:
             bg='#f0f0f0',
             fg='#666666'
         )
-        self.filename_label.grid(row=11, column=0, columnspan=2, pady=(10, 0))
+        self.filename_label.grid(row=11, column=0, columnspan=5, pady=(10, 0))
         
         # 載入現有的 CSV 數據
         self.load_csv_data()
@@ -166,10 +338,15 @@ class TestApp:
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         
         # Treeview
-        columns = ('時間', '序列號', 'OUT1', 'OUT2', 'OUT3', 'OUT4', 'OUT5', 'OUT6', 'OUT7', 'OUT8', '結果')
+        columns = ['時間', '序列號', 'RM 序號', 'Power LED', 'RM LED', 'BT LED']
+        for i in range(1, 5):
+            columns.append(f'OUT{i}_L')
+            columns.append(f'OUT{i}_R')
+        columns.append('結果')
+        
         self.result_tree = ttk.Treeview(
             tree_frame,
-            columns=columns,
+            columns=tuple(columns),
             show='headings',
             yscrollcommand=scrollbar.set,
             height=12
@@ -182,10 +359,23 @@ class TestApp:
         self.result_tree.heading('序列號', text='序列號')
         self.result_tree.column('序列號', width=100, anchor='center')
         
-        for i in range(1, 9):
-            col = f'OUT{i}'
-            self.result_tree.heading(col, text=col)
-            self.result_tree.column(col, width=50, anchor='center')
+        self.result_tree.heading('RM 序號', text='RM 序號')
+        self.result_tree.column('RM 序號', width=100, anchor='center')
+        
+        self.result_tree.heading('Power LED', text='Power LED')
+        self.result_tree.column('Power LED', width=80, anchor='center')
+        
+        self.result_tree.heading('RM LED', text='RM LED')
+        self.result_tree.column('RM LED', width=80, anchor='center')
+        
+        self.result_tree.heading('BT LED', text='BT LED')
+        self.result_tree.column('BT LED', width=80, anchor='center')
+        
+        for i in range(1, 5):
+            for side in ['L', 'R']:
+                col = f'OUT{i}_{side}'
+                self.result_tree.heading(col, text=f'O{i}_{side}')
+                self.result_tree.column(col, width=45, anchor='center')
         
         self.result_tree.heading('結果', text='結果')
         self.result_tree.column('結果', width=60, anchor='center')
@@ -237,11 +427,11 @@ class TestApp:
         browse_button = tk.Button(
             search_frame,
             text="瀏覽...",
-            font=('Arial', 9),
+            font=('Arial', 12),
             bg='#2196F3',
-            fg='#ffffff',
+            fg='#000000',
             activebackground='#1976D2',
-            activeforeground='#ffffff',
+            activeforeground='#000000',
             padx=10,
             pady=3,
             command=self.browse_csv_file
@@ -290,9 +480,9 @@ class TestApp:
         search_button = tk.Button(
             search_frame,
             text="搜索",
-            font=('Arial', 10, 'bold'),
+            font=('Arial', 12, 'bold'),
             bg='#FF9800',
-            fg='#ffffff',
+            fg='#000000',
             activebackground='#F57C00',
             activeforeground='#ffffff',
             padx=20,
@@ -337,19 +527,20 @@ class TestApp:
             with open(csv_filename, 'r', newline='', encoding='utf-8-sig') as csvfile:
                 reader = csv.DictReader(csvfile)
                 for row in reader:
-                    values = (
+                    values_list = [
                         row.get('時間', ''),
                         row.get('序列號', ''),
-                        row.get('OUT1', ''),
-                        row.get('OUT2', ''),
-                        row.get('OUT3', ''),
-                        row.get('OUT4', ''),
-                        row.get('OUT5', ''),
-                        row.get('OUT6', ''),
-                        row.get('OUT7', ''),
-                        row.get('OUT8', ''),
-                        row.get('結果', '')
-                    )
+                        row.get('RM 序號', ''),
+                        row.get('Power LED', ''),
+                        row.get('RM LED', ''),
+                        row.get('BT LED', '')
+                    ]
+                    for i in range(1, 5):
+                        values_list.append(row.get(f'OUT{i}_L', ''))
+                        values_list.append(row.get(f'OUT{i}_R', ''))
+                    values_list.append(row.get('結果', ''))
+                    
+                    values = tuple(values_list)
                     # 根據結果設定標籤顏色
                     tag = 'pass' if row.get('結果', '') == 'PASS' else 'fail'
                     self.result_tree.insert('', 'end', values=values, tags=(tag,))
@@ -361,31 +552,33 @@ class TestApp:
         except Exception as e:
             print(f"載入 CSV 數據時發生錯誤: {e}")
     
-    def add_result_to_list(self, timestamp, serial_number, values, result):
+    def add_result_to_list(self, timestamp, serial_number, rm_serial_number, power_led_state, rm_led_state, bt_led_state, values, result):
         """添加測量結果到列表"""
-        row_values = (
+        row_values_list = [
             timestamp,
             serial_number,
-            values['OUT1'],
-            values['OUT2'],
-            values['OUT3'],
-            values['OUT4'],
-            values['OUT5'],
-            values['OUT6'],
-            values['OUT7'],
-            values['OUT8'],
-            result
-        )
+            rm_serial_number,
+            power_led_state,
+            rm_led_state,
+            bt_led_state
+        ]
+        for i in range(1, 5):
+            row_values_list.append(values[f'OUT{i}_L'])
+            row_values_list.append(values[f'OUT{i}_R'])
+        row_values_list.append(result)
+        
+        row_values = tuple(row_values_list)
         tag = 'pass' if result == 'PASS' else 'fail'
         self.result_tree.insert('', 'end', values=row_values, tags=(tag,))
         
         # 自動滾動到最新項目
         self.result_tree.see(self.result_tree.get_children()[-1])
     
-    def validate_value(self, output_index):
+    def validate_value(self, output_index, side):
         """驗證輸入值並設定顏色"""
-        output_name = f'OUT{output_index}'
-        entry = self.entries[output_name]
+        output_section = f'OUT{output_index}'
+        entry_key = f'OUT{output_index}_{side}'
+        entry = self.entries[entry_key]
         value_str = entry.get().strip()
         
         if not value_str:
@@ -394,8 +587,8 @@ class TestApp:
         
         try:
             value = float(value_str)
-            low_limit = float(self.config[output_name]['low_limit'])
-            high_limit = float(self.config[output_name]['high_limit'])
+            low_limit = float(self.config[output_section]['low_limit'])
+            high_limit = float(self.config[output_section]['high_limit'])
             
             if value < low_limit:
                 entry.config(fg='#0066cc')  # 藍色
@@ -403,28 +596,30 @@ class TestApp:
                 entry.config(fg='#cc0000')  # 紅色
             else:
                 entry.config(fg='#009900')  # 綠色（正常範圍）
-        except ValueError:
+        except (ValueError, KeyError):
             entry.config(fg='#000000')  # 無效輸入，恢復黑色
     
     def check_pass_fail(self):
         """檢查所有測量值是否通過"""
-        for i in range(1, 9):
-            output_name = f'OUT{i}'
-            entry = self.entries[output_name]
-            value_str = entry.get().strip()
-            
-            if not value_str:
-                return 'FAIL'
-            
-            try:
-                value = float(value_str)
-                low_limit = float(self.config[output_name]['low_limit'])
-                high_limit = float(self.config[output_name]['high_limit'])
+        for i in range(1, 5):
+            output_section = f'OUT{i}'
+            for side in ['L', 'R']:
+                entry_key = f'OUT{i}_{side}'
+                entry = self.entries[entry_key]
+                value_str = entry.get().strip()
                 
-                if value < low_limit or value > high_limit:
+                if not value_str:
                     return 'FAIL'
-            except ValueError:
-                return 'FAIL'
+                
+                try:
+                    value = float(value_str)
+                    low_limit = float(self.config[output_section]['low_limit'])
+                    high_limit = float(self.config[output_section]['high_limit'])
+                    
+                    if value < low_limit or value > high_limit:
+                        return 'FAIL'
+                except (ValueError, KeyError):
+                    return 'FAIL'
         
         return 'PASS'
     
@@ -435,20 +630,31 @@ class TestApp:
         if not serial_number:
             messagebox.showwarning("警告", "請輸入序列號！")
             return
+            
+        # 檢查 RM 序列號 (只在啟用時檢查)
+        if self.rm_sn_enabled.get():
+            rm_serial_number = self.rm_sn_entry.get().strip()
+            if not rm_serial_number:
+                messagebox.showwarning("警告", "請輸入 RM 序號!")
+                return
+        else:
+            rm_serial_number = ""  # 如果未啟用,使用空字串
         
         # 檢查所有 OUT 值
         values = {}
-        for i in range(1, 9):
-            output_name = f'OUT{i}'
-            value_str = self.entries[output_name].get().strip()
-            if not value_str:
-                messagebox.showwarning("警告", f"請輸入 {output_name} 的值！")
-                return
-            try:
-                values[output_name] = float(value_str)
-            except ValueError:
-                messagebox.showwarning("警告", f"{output_name} 的值無效！")
-                return
+        for i in range(1, 5):
+            output_section = f'OUT{i}'
+            for side in ['L', 'R']:
+                entry_key = f'OUT{i}_{side}'
+                value_str = self.entries[entry_key].get().strip()
+                if not value_str:
+                    messagebox.showwarning("警告", f"請輸入 {output_section} {side} 的值！")
+                    return
+                try:
+                    values[entry_key] = float(value_str)
+                except ValueError:
+                    messagebox.showwarning("警告", f"{output_section} {side} 的值無效！")
+                    return
         
         # 判斷 PASS/FAIL
         result = self.check_pass_fail()
@@ -463,7 +669,11 @@ class TestApp:
         try:
             # 寫入 CSV
             with open(csv_filename, 'a', newline='', encoding='utf-8-sig') as csvfile:
-                fieldnames = ['時間', '序列號'] + [f'OUT{i}' for i in range(1, 9)] + ['結果']
+                out_fields = []
+                for i in range(1, 5):
+                    out_fields.append(f'OUT{i}_L')
+                    out_fields.append(f'OUT{i}_R')
+                fieldnames = ['時間', '序列號', 'RM 序號', 'Power LED', 'RM LED', 'BT LED'] + out_fields + ['結果']
                 writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
                 
                 if not file_exists:
@@ -472,6 +682,10 @@ class TestApp:
                 row_data = {
                     '時間': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                     '序列號': serial_number,
+                    'RM 序號': rm_serial_number,
+                    'Power LED': self.power_led_state,
+                    'RM LED': self.rm_led_state,
+                    'BT LED': self.bt_led_state,
                     **values,
                     '結果': result
                 }
@@ -482,7 +696,7 @@ class TestApp:
             
             # 添加到列表視圖
             timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            self.add_result_to_list(timestamp, serial_number, values, result)
+            self.add_result_to_list(timestamp, serial_number, rm_serial_number, self.power_led_state, self.rm_led_state, self.bt_led_state, values, result)
             
             # 顯示成功訊息
             messagebox.showinfo("成功", f"測量數據已保存到 {csv_filename}\n結果: {result}")
@@ -508,9 +722,20 @@ class TestApp:
     def clear_fields(self):
         """清空所有輸入欄位"""
         self.sn_entry.delete(0, tk.END)
+        self.rm_sn_entry.delete(0, tk.END)
         for entry in self.entries.values():
             entry.delete(0, tk.END)
             entry.config(fg='#000000')
+        
+        # 重置三個 LED 按鈕為 FAIL 狀態和白色背景
+        self.power_led_state = "FAIL"
+        self.power_led_button.config(text="FAIL", bg='#ffffff', fg='#000000')
+        
+        self.rm_led_state = "FAIL"
+        self.rm_led_button.config(text="FAIL", bg='#ffffff', fg='#000000')
+        
+        self.bt_led_state = "FAIL"
+        self.bt_led_button.config(text="FAIL", bg='#ffffff', fg='#000000')
     
     def browse_csv_file(self):
         """瀏覽並選擇 CSV 文件"""
@@ -704,6 +929,89 @@ class TestApp:
                 return [f"{start_prefix}{str(i).zfill(width)}" for i in range(start_num, end_num + 1)]
             
             return None
+
+
+    def toggle_power_led(self):
+        """切換 Power LED 狀態"""
+        if self.power_led_state == "FAIL":
+            # 從 FAIL 切換到 PASS
+            self.power_led_state = "PASS"
+            self.power_led_button.config(text="PASS", bg='#ff0000', fg='#ffffff')
+            print("Power LED: PASS")
+        else:
+            # 從 PASS 切換到 FAIL
+            self.power_led_state = "FAIL"
+            self.power_led_button.config(text="FAIL", bg='#ffffff', fg='#000000')
+            print("Power LED: FAIL")
+        # TODO: 在這裡添加實際的 LED 控制邏輯
+    
+    def toggle_rm_led(self):
+        """切換 RM LED 狀態"""
+        if self.rm_led_state == "FAIL":
+            # 從 FAIL 切換到 PASS
+            self.rm_led_state = "PASS"
+            self.rm_led_button.config(text="PASS", bg='#ff0000', fg='#ffffff')
+            print("RM LED: PASS")
+        else:
+            # 從 PASS 切換到 FAIL
+            self.rm_led_state = "FAIL"
+            self.rm_led_button.config(text="FAIL", bg='#ffffff', fg='#000000')
+            print("RM LED: FAIL")
+        # TODO: 在這裡添加實際的 LED 控制邏輯
+    
+    def toggle_bt_led(self):
+        """切換 BT LED 狀態"""
+        if self.bt_led_state == "FAIL":
+            # 從 FAIL 切換到 PASS
+            self.bt_led_state = "PASS"
+            self.bt_led_button.config(text="PASS", bg='#ff0000', fg='#ffffff')
+            print("BT LED: PASS")
+        else:
+            # 從 PASS 切換到 FAIL
+            self.bt_led_state = "FAIL"
+            self.bt_led_button.config(text="FAIL", bg='#ffffff', fg='#000000')
+            print("BT LED: FAIL")
+        # TODO: 在這裡添加實際的 LED 控制邏輯
+    
+    def toggle_rm_sn_field(self):
+        """切換 RM 序號欄位的啟用/禁用狀態"""
+        if self.rm_sn_enabled.get():
+            # 啟用 RM 序號欄位和 RM LED 按鈕
+            self.rm_sn_label.config(fg='#000000', state='normal')
+            self.rm_sn_entry.config(
+                state='normal',
+                bg='#ffffff',
+                fg='#000000',
+                insertbackground='#000000'
+            )
+            # 啟用 RM LED 按鈕並重置為 FAIL 狀態
+            self.rm_led_state = "FAIL"
+            self.rm_led_button.config(
+                state='normal',
+                text="FAIL",
+                bg='#ffffff',
+                fg='#000000'
+            )
+            print("RM 序號欄位和 RM LED 按鈕已啟用")
+        else:
+            # 禁用 RM 序號欄位和 RM LED 按鈕
+            self.rm_sn_label.config(fg='#999999', state='disabled')
+            self.rm_sn_entry.delete(0, tk.END)  # 清空內容
+            self.rm_sn_entry.config(
+                state='disabled',
+                bg='#e0e0e0',
+                fg='#999999',
+                insertbackground='#999999'
+            )
+            # 禁用 RM LED 按鈕並重置為 FAIL 狀態
+            self.rm_led_state = "FAIL"
+            self.rm_led_button.config(
+                state='disabled',
+                text="FAIL",
+                bg='#e0e0e0',
+                fg='#999999'
+            )
+            print("RM 序號欄位和 RM LED 按鈕已禁用")
 
 
 def main():
