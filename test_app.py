@@ -4,6 +4,8 @@ import configparser
 import csv
 from datetime import datetime
 import os
+import threading
+import re
 
 
 class TestApp:
@@ -71,14 +73,14 @@ class TestApp:
         power_led_frame.grid(row=1, column=0, columnspan=5, pady=(0, 15), sticky='ew')
         
         # Power LED 標籤
-        power_led_label = tk.Label(
+        self.power_led_label = tk.Label(
             power_led_frame,
             text="Power LED",
             font=('Arial', 12, 'bold'),
             bg='#ffffff',
             fg='#000000'
         )
-        power_led_label.pack(side=tk.LEFT, padx=(10, 20), pady=8)
+        self.power_led_label.pack(side=tk.LEFT, padx=(10, 20), pady=8)
         
         # Power LED 狀態按鈕 (初始為 FAIL/白色)
         self.power_led_button = tk.Button(
@@ -96,6 +98,21 @@ class TestApp:
             command=self.toggle_power_led
         )
         self.power_led_button.pack(side=tk.LEFT, padx=5, pady=5)
+        
+        # Power LED 功能啟用 Checkbox
+        self.power_led_enabled = tk.BooleanVar(value=True)  # 預設為啟用
+        self.power_led_checkbox = tk.Checkbutton(
+            power_led_frame,
+            text="啟用測試功能",
+            variable=self.power_led_enabled,
+            font=('Arial', 10),
+            bg='#ffffff',
+            fg='#000000',
+            activebackground='#ffffff',
+            activeforeground='#000000',
+            command=self.toggle_power_led_features
+        )
+        self.power_led_checkbox.pack(side=tk.LEFT, padx=(20, 10), pady=5)
         
         # RM LED 控制區域
         rm_led_frame = tk.Frame(main_frame, bg='#ffffff', relief=tk.RAISED, bd=2)
@@ -145,12 +162,12 @@ class TestApp:
         self.rm_sn_checkbox.pack(side=tk.LEFT, padx=(20, 10), pady=5)
         
         # BT LED 控制區域
-        bt_led_frame = tk.Frame(main_frame, bg='#ffffff', relief=tk.RAISED, bd=2)
-        bt_led_frame.grid(row=3, column=0, columnspan=5, pady=(0, 15), sticky='ew')
+        self.bt_led_frame = tk.Frame(main_frame, bg='#ffffff', relief=tk.RAISED, bd=2)
+        self.bt_led_frame.grid(row=3, column=0, columnspan=5, pady=(0, 15), sticky='ew')
         
         # BT LED 標籤
         bt_led_label = tk.Label(
-            bt_led_frame,
+            self.bt_led_frame,
             text="BT LED",
             font=('Arial', 12, 'bold'),
             bg='#ffffff',
@@ -160,7 +177,7 @@ class TestApp:
         
         # BT LED 狀態按鈕 (初始為 FAIL/白色)
         self.bt_led_button = tk.Button(
-            bt_led_frame,
+            self.bt_led_frame,
             text="FAIL",
             font=('Arial', 11, 'bold'),
             bg='#ffffff',
@@ -176,14 +193,14 @@ class TestApp:
         self.bt_led_button.pack(side=tk.LEFT, padx=5, pady=5)
         
         # 序列號輸入
-        sn_label = tk.Label(
+        self.sn_label = tk.Label(
             main_frame, 
             text="PRE-序號:", 
             font=('Arial', 12),
             bg='#f0f0f0',
             fg='#000000'
         )
-        sn_label.grid(row=4, column=0, sticky='e', padx=(0, 10), pady=5)
+        self.sn_label.grid(row=4, column=0, sticky='e', padx=(0, 10), pady=5)
         
         self.sn_entry = tk.Entry(
             main_frame, 
@@ -218,6 +235,7 @@ class TestApp:
         self.rm_sn_entry.grid(row=5, column=1, columnspan=4, sticky='w', pady=5)
         
         # OUT1 ~ OUT4 輸入欄位 (L / R)
+        self.out_labels = {}  # 保存 OUT 標籤引用
         for i in range(1, 5):
             row = i + 5
             
@@ -230,6 +248,7 @@ class TestApp:
                 fg='#000000'
             )
             label.grid(row=row, column=0, sticky='e', padx=(0, 10), pady=5)
+            self.out_labels[f'OUT{i}'] = label
             
             # L 標籤
             l_label = tk.Label(
@@ -240,6 +259,7 @@ class TestApp:
                 fg='#000000'
             )
             l_label.grid(row=row, column=1, sticky='e', padx=(5, 2))
+            self.out_labels[f'OUT{i}_L_label'] = l_label
             
             # L 輸入欄位
             l_entry = tk.Entry(
@@ -263,6 +283,7 @@ class TestApp:
                 fg='#000000'
             )
             r_label.grid(row=row, column=3, sticky='e', padx=(10, 2))
+            self.out_labels[f'OUT{i}_R_label'] = r_label
             
             # R 輸入欄位
             r_entry = tk.Entry(
@@ -491,6 +512,8 @@ class TestApp:
         )
         search_button.grid(row=3, column=2, padx=(10, 0), pady=(5, 0))
         
+        self.is_searching = False # 搜尋狀態
+        
         # 搜索結果顯示區域
         result_display_frame = tk.Frame(search_frame, bg='#ffffff', relief=tk.SUNKEN, bd=2)
         result_display_frame.grid(row=4, column=0, columnspan=4, sticky='ew', pady=(10, 0))
@@ -601,60 +624,94 @@ class TestApp:
     
     def check_pass_fail(self):
         """檢查所有測量值是否通過"""
-        for i in range(1, 5):
-            output_section = f'OUT{i}'
-            for side in ['L', 'R']:
-                entry_key = f'OUT{i}_{side}'
-                entry = self.entries[entry_key]
-                value_str = entry.get().strip()
-                
-                if not value_str:
-                    return 'FAIL'
-                
-                try:
-                    value = float(value_str)
-                    low_limit = float(self.config[output_section]['low_limit'])
-                    high_limit = float(self.config[output_section]['high_limit'])
+        # 1. 檢查 Power LED 相關 (如果已勾選)
+        if self.power_led_enabled.get():
+            # 檢查 Power LED 按鈕狀態
+            if self.power_led_state == "FAIL":
+                return 'FAIL'
+            # 檢查 BT LED 按鈕狀態
+            if self.bt_led_state == "FAIL":
+                return 'FAIL'
+            
+            # 檢查 OUT 數值
+            for i in range(1, 5):
+                output_section = f'OUT{i}'
+                for side in ['L', 'R']:
+                    entry_key = f'OUT{i}_{side}'
+                    entry = self.entries[entry_key]
+                    value_str = entry.get().strip()
                     
-                    if value < low_limit or value > high_limit:
+                    if not value_str:
                         return 'FAIL'
-                except (ValueError, KeyError):
-                    return 'FAIL'
+                    
+                    try:
+                        value = float(value_str)
+                        low_limit = float(self.config[output_section]['low_limit'])
+                        high_limit = float(self.config[output_section]['high_limit'])
+                        
+                        if value < low_limit or value > high_limit:
+                            return 'FAIL'
+                    except (ValueError, KeyError):
+                        return 'FAIL'
+        
+        # 2. 檢查 RM LCM 相關 (如果已勾選)
+        if self.rm_sn_enabled.get():
+            # 檢查 RM LED 按鈕狀態
+            if self.rm_led_state == "FAIL":
+                return 'FAIL'
         
         return 'PASS'
     
     def save_measurement(self):
         """保存測量數據到 CSV 檔案"""
-        # 檢查序列號
-        serial_number = self.sn_entry.get().strip()
-        if not serial_number:
-            messagebox.showwarning("警告", "請輸入序列號！")
-            return
-            
-        # 檢查 RM 序列號 (只在啟用時檢查)
-        if self.rm_sn_enabled.get():
+        # 檢查序列號邏輯
+        # 如果 Power LED 未勾選但 RM LED 已勾選,使用 RM 序號作為主序號
+        if not self.power_led_enabled.get() and self.rm_sn_enabled.get():
+            # Power LED 未勾選,RM LED 已勾選:使用 RM 序號作為主序號
             rm_serial_number = self.rm_sn_entry.get().strip()
             if not rm_serial_number:
                 messagebox.showwarning("警告", "請輸入 RM 序號!")
                 return
+            serial_number = rm_serial_number  # 將 RM 序號作為主序號
         else:
-            rm_serial_number = ""  # 如果未啟用,使用空字串
+            # 正常情況:檢查 PRE 序號
+            serial_number = self.sn_entry.get().strip()
+            if not serial_number:
+                messagebox.showwarning("警告", "請輸入序列號!")
+                return
+                
+            # 檢查 RM 序列號 (只在啟用時檢查)
+            if self.rm_sn_enabled.get():
+                rm_serial_number = self.rm_sn_entry.get().strip()
+                if not rm_serial_number:
+                    messagebox.showwarning("警告", "請輸入 RM 序號!")
+                    return
+            else:
+                rm_serial_number = ""  # 如果未啟用,使用空字串
         
         # 檢查所有 OUT 值
         values = {}
-        for i in range(1, 5):
-            output_section = f'OUT{i}'
-            for side in ['L', 'R']:
-                entry_key = f'OUT{i}_{side}'
-                value_str = self.entries[entry_key].get().strip()
-                if not value_str:
-                    messagebox.showwarning("警告", f"請輸入 {output_section} {side} 的值！")
-                    return
-                try:
-                    values[entry_key] = float(value_str)
-                except ValueError:
-                    messagebox.showwarning("警告", f"{output_section} {side} 的值無效！")
-                    return
+        if self.power_led_enabled.get():
+            # Power LED 已勾選:正常檢查 OUT 值
+            for i in range(1, 5):
+                output_section = f'OUT{i}'
+                for side in ['L', 'R']:
+                    entry_key = f'OUT{i}_{side}'
+                    value_str = self.entries[entry_key].get().strip()
+                    if not value_str:
+                        messagebox.showwarning("警告", f"請輸入 {output_section} {side} 的值!")
+                        return
+                    try:
+                        values[entry_key] = float(value_str)
+                    except ValueError:
+                        messagebox.showwarning("警告", f"{output_section} {side} 的值無效!")
+                        return
+        else:
+            # Power LED 未勾選:不檢查 OUT 值,設為 "-"
+            for i in range(1, 5):
+                for side in ['L', 'R']:
+                    entry_key = f'OUT{i}_{side}'
+                    values[entry_key] = "-"
         
         # 判斷 PASS/FAIL
         result = self.check_pass_fail()
@@ -679,13 +736,18 @@ class TestApp:
                 if not file_exists:
                     writer.writeheader()
                 
+                # 根據功能啟用狀態準備 LED 狀態數據
+                save_power_led = self.power_led_state if self.power_led_enabled.get() else "-"
+                save_bt_led = self.bt_led_state if self.power_led_enabled.get() else "-"  # BT 跟隨 Power LED
+                save_rm_led = self.rm_led_state if self.rm_sn_enabled.get() else "-"
+                
                 row_data = {
                     '時間': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                     '序列號': serial_number,
                     'RM 序號': rm_serial_number,
-                    'Power LED': self.power_led_state,
-                    'RM LED': self.rm_led_state,
-                    'BT LED': self.bt_led_state,
+                    'Power LED': save_power_led,
+                    'RM LED': save_rm_led,
+                    'BT LED': save_bt_led,
                     **values,
                     '結果': result
                 }
@@ -696,7 +758,9 @@ class TestApp:
             
             # 添加到列表視圖
             timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-            self.add_result_to_list(timestamp, serial_number, rm_serial_number, self.power_led_state, self.rm_led_state, self.bt_led_state, values, result)
+            self.add_result_to_list(timestamp, serial_number, rm_serial_number, 
+                                    save_power_led, save_rm_led, save_bt_led, 
+                                    values, result)
             
             # 顯示成功訊息
             messagebox.showinfo("成功", f"測量數據已保存到 {csv_filename}\n結果: {result}")
@@ -749,9 +813,9 @@ class TestApp:
     
     def search_serial_numbers(self):
         """搜索序列號範圍並顯示結果"""
-        # 清空之前的結果
-        self.result_text.delete('1.0', tk.END)
-        
+        if self.is_searching:
+            return
+            
         # 檢查是否選擇了 CSV 文件
         csv_file = self.csv_path_var.get()
         if not csv_file:
@@ -771,75 +835,135 @@ class TestApp:
             messagebox.showwarning("警告", "請輸入起始序號和結束序號！")
             return
         
+        # 顯示正在搜索中
+        self.result_text.delete('1.0', tk.END)
+        self.result_text.insert('1.0', "正在搜索中，請稍候...\n")
+        self.is_searching = True
+        
+        # 啟動背景執行緒進行搜尋
+        thread = threading.Thread(
+            target=self._search_worker, 
+            args=(csv_file, range_start, range_end),
+            daemon=True
+        )
+        thread.start()
+
+    def _search_worker(self, csv_file, range_start, range_end):
+        """背景搜尋工作執行緒"""
         try:
-            # 讀取 CSV 文件中的序列號
-            serial_numbers_in_csv = set()
-            pass_count = 0
-            fail_count = 0
+            # 讀取 CSV 文件中的序列號和結果
+            serial_data_map = {} # SN -> Result
             
             with open(csv_file, 'r', newline='', encoding='utf-8-sig') as csvfile:
                 reader = csv.DictReader(csvfile)
                 for row in reader:
                     sn = row.get('序列號', '').strip()
                     if sn:
-                        serial_numbers_in_csv.add(sn)
-                        # 統計 PASS/FAIL
-                        result = row.get('結果', '').strip().upper()
-                        if result == 'PASS':
-                            pass_count += 1
-                        elif result == 'FAIL':
-                            fail_count += 1
+                        # 如果有重複的序列號，保留最後一個結果
+                        serial_data_map[sn] = row.get('結果', '').strip().upper()
             
             # 生成範圍內的序列號列表
-            # 假設序列號是數字或字符串，這裡需要根據實際格式調整
             expected_serials = self.generate_serial_range(range_start, range_end)
             
             if expected_serials is None:
-                messagebox.showerror("錯誤", "無法生成序列號範圍，請檢查輸入格式！")
+                self.root.after(0, lambda: self._on_search_error("無法生成序列號範圍，請檢查輸入格式！"))
                 return
             
-            # 找出缺失的序列號
+            if len(expected_serials) > 50000:
+                self.root.after(0, lambda: self._on_search_error("搜索範圍過大 (上限 50,000)，請縮小範圍！"))
+                return
+            
+            # 統計範圍內的數據
             missing_serials = []
+            pass_count = 0
+            fail_count = 0
+            found_count = 0
+            
             for sn in expected_serials:
-                if sn not in serial_numbers_in_csv:
+                if sn in serial_data_map:
+                    found_count += 1
+                    result = serial_data_map[sn]
+                    if result == 'PASS':
+                        pass_count += 1
+                    elif result == 'FAIL':
+                        fail_count += 1
+                else:
                     missing_serials.append(sn)
             
-            # 顯示結果
+            # 準備顯示結果
             total_expected = len(expected_serials)
-            total_found = len(serial_numbers_in_csv & set(expected_serials))
             
-            result_text = f"=== 搜索結果 ===\n\n"
-            result_text += f"CSV 文件: {os.path.basename(csv_file)}\n"
-            result_text += f"搜索範圍: {range_start} ~ {range_end}\n\n"
-            result_text += f"總預期數量: {total_expected}\n"
-            result_text += f"總找到數量: {total_found}\n"
-            result_text += f"總 OK 數量: {pass_count}\n"
-            result_text += f"總 FAIL 數量: {fail_count}\n"
-            result_text += f"缺失數量: {len(missing_serials)}\n\n"
+            results = {
+                'csv_file': csv_file,
+                'range_start': range_start,
+                'range_end': range_end,
+                'total_expected': total_expected,
+                'total_found': found_count,
+                'pass_count': pass_count,
+                'fail_count': fail_count,
+                'missing_serials': missing_serials
+            }
             
-            if missing_serials:
-                result_text += "=== 缺失的序列號 ===\n"
-                for sn in missing_serials:
-                    result_text += f"  • {sn}\n"
-            else:
-                result_text += "✓ 所有序列號都已找到！\n"
-            
-            self.result_text.insert('1.0', result_text)
-            
-            # 保存結果到 CSV 文件
-            self.save_search_result(
-                csv_file, 
-                range_start, 
-                range_end, 
-                total_expected, 
-                total_found, 
-                pass_count, 
-                fail_count, 
-                missing_serials
-            )
+            # 回到主執行緒顯示結果
+            self.root.after(0, lambda: self._display_search_results(results))
             
         except Exception as e:
-            messagebox.showerror("錯誤", f"搜索時發生錯誤：\n{str(e)}")
+            self.root.after(0, lambda: self._on_search_error(f"搜索時發生錯誤：\n{str(e)}"))
+        finally:
+            self.is_searching = False
+
+    def _on_search_error(self, message):
+        """在主執行緒處理錯誤"""
+        self.is_searching = False
+        self.result_text.delete('1.0', tk.END)
+        messagebox.showerror("錯誤", message)
+
+    def _display_search_results(self, results):
+        """在主執行緒顯示搜尋結果"""
+        self.result_text.delete('1.0', tk.END)
+        
+        csv_basename = os.path.basename(results['csv_file'])
+        
+        # 使用列表 joined 方式構建大字符串，效率更高
+        lines = [
+            f"=== 搜索結果 ===",
+            f"CSV 文件: {csv_basename}",
+            f"搜索範圍: {results['range_start']} ~ {results['range_end']}",
+            "",
+            f"總預期數量: {results['total_expected']}",
+            f"總找到數量: {results['total_found']}",
+            f"總 OK 數量: {results['pass_count']}",
+            f"總 FAIL 數量: {results['fail_count']}",
+            f"缺失數量: {len(results['missing_serials'])}",
+            ""
+        ]
+        
+        if results['missing_serials']:
+            lines.append("=== 缺失的序列號 ===")
+            # 限制顯示數量，避免 UI 凍結
+            max_display = 1000
+            for i, sn in enumerate(results['missing_serials']):
+                if i >= max_display:
+                    lines.append(f"  ... 還有 {len(results['missing_serials']) - max_display} 個未列出")
+                    break
+                lines.append(f"  • {sn}")
+        else:
+            lines.append("✓ 所有序列號都已找到！")
+            
+        final_text = "\n".join(lines)
+        self.result_text.insert('1.0', final_text)
+        
+        # 自動保存結果
+        self.save_search_result(
+            results['csv_file'], 
+            results['range_start'], 
+            results['range_end'], 
+            results['total_expected'], 
+            results['total_found'], 
+            results['pass_count'], 
+            results['fail_count'], 
+            results['missing_serials']
+        )
     
     def save_search_result(self, csv_file, range_start, range_end, total_expected, 
                           total_found, pass_count, fail_count, missing_serials):
@@ -898,14 +1022,19 @@ class TestApp:
             # 例如：如果輸入 "0001"，則保持 4 位數格式
             if start.isdigit() and end.isdigit():
                 width = len(start)  # 使用起始序號的位數
+                count = end_num - start_num + 1
+                if count > 50000:
+                    return None
                 return [str(i).zfill(width) for i in range(start_num, end_num + 1)]
             else:
+                count = end_num - start_num + 1
+                if count > 50000:
+                    return None
                 return [str(i) for i in range(start_num, end_num + 1)]
                 
         except ValueError:
             # 如果不是純數字，嘗試提取數字部分
             # 例如：SN0001 到 SN0100
-            import re
             
             start_match = re.match(r'([^\d]*)(\d+)', start)
             end_match = re.match(r'([^\d]*)(\d+)', end)
@@ -926,6 +1055,10 @@ class TestApp:
                     return None
                 
                 width = len(start_match.group(2))
+                count = end_num - start_num + 1
+                if count > 50000:
+                    return None
+                    
                 return [f"{start_prefix}{str(i).zfill(width)}" for i in range(start_num, end_num + 1)]
             
             return None
@@ -1012,6 +1145,50 @@ class TestApp:
                 fg='#999999'
             )
             print("RM 序號欄位和 RM LED 按鈕已禁用")
+    
+    def toggle_power_led_features(self):
+        """切換 Power LED 相關功能的啟用/禁用狀態"""
+        if self.power_led_enabled.get():
+            # 啟用所有功能
+            self.power_led_label.config(fg='#000000', state='normal')
+            # 啟用 Power LED 按鈕並重置為 FAIL 狀態
+            self.power_led_state = "FAIL"
+            self.power_led_button.config(state='normal', text="FAIL", bg='#ffffff', fg='#000000')
+            self.bt_led_frame.grid()  # 顯示 BT LED 容器
+            self.sn_label.config(fg='#000000', state='normal')
+            self.sn_entry.config(state='normal', bg='#ffffff', fg='#000000', insertbackground='#000000')
+            
+            # 啟用所有 OUT 標籤和輸入欄位
+            for i in range(1, 5):
+                self.out_labels[f'OUT{i}'].config(fg='#000000', state='normal')
+                self.out_labels[f'OUT{i}_L_label'].config(fg='#000000', state='normal')
+                self.out_labels[f'OUT{i}_R_label'].config(fg='#000000', state='normal')
+                self.entries[f'OUT{i}_L'].config(state='normal', bg='#ffffff', fg='#000000', insertbackground='#000000')
+                self.entries[f'OUT{i}_R'].config(state='normal', bg='#ffffff', fg='#000000', insertbackground='#000000')
+            
+            print("Power LED 相關功能已啟用")
+        else:
+            # 禁用所有功能
+            self.power_led_label.config(fg='#999999', state='disabled')
+            # 禁用 Power LED 按鈕並重置為 FAIL 狀態
+            self.power_led_state = "FAIL"
+            self.power_led_button.config(state='disabled', text="FAIL", bg='#e0e0e0', fg='#999999')
+            self.bt_led_frame.grid_remove()  # 隱藏 BT LED 容器
+            self.sn_label.config(fg='#999999', state='disabled')
+            self.sn_entry.delete(0, tk.END)
+            self.sn_entry.config(state='disabled', bg='#e0e0e0', fg='#999999', insertbackground='#999999')
+            
+            # 禁用所有 OUT 標籤和輸入欄位
+            for i in range(1, 5):
+                self.out_labels[f'OUT{i}'].config(fg='#999999', state='disabled')
+                self.out_labels[f'OUT{i}_L_label'].config(fg='#999999', state='disabled')
+                self.out_labels[f'OUT{i}_R_label'].config(fg='#999999', state='disabled')
+                self.entries[f'OUT{i}_L'].delete(0, tk.END)
+                self.entries[f'OUT{i}_L'].config(state='disabled', bg='#e0e0e0', fg='#999999', insertbackground='#999999')
+                self.entries[f'OUT{i}_R'].delete(0, tk.END)
+                self.entries[f'OUT{i}_R'].config(state='disabled', bg='#e0e0e0', fg='#999999', insertbackground='#999999')
+            
+            print("Power LED 相關功能已禁用")
 
 
 def main():
