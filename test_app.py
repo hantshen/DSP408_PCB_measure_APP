@@ -25,7 +25,7 @@ class TestApp:
         # Power LED 狀態 (初始為 FAIL)
         self.power_led_state = "FAIL"
         
-        # RM LED 狀態 (初始為 FAIL)
+        # RM LCM 狀態 (初始為 FAIL)
         self.rm_led_state = "FAIL"
         
         # BT LED 狀態 (初始為 FAIL)
@@ -114,11 +114,11 @@ class TestApp:
         )
         self.power_led_checkbox.pack(side=tk.LEFT, padx=(20, 10), pady=5)
         
-        # RM LED 控制區域
+        # RM LCM 控制區域
         rm_led_frame = tk.Frame(main_frame, bg='#ffffff', relief=tk.RAISED, bd=2)
         rm_led_frame.grid(row=2, column=0, columnspan=5, pady=(0, 15), sticky='ew')
         
-        # RM LED 標籤
+        # RM LCM 標籤
         rm_led_label = tk.Label(
             rm_led_frame,
             text="RM LCM",
@@ -128,7 +128,7 @@ class TestApp:
         )
         rm_led_label.pack(side=tk.LEFT, padx=(10, 20), pady=8)
         
-        # RM LED 狀態按鈕 (初始為禁用/灰色)
+        # RM LCM 狀態按鈕 (初始為禁用/灰色)
         self.rm_led_button = tk.Button(
             rm_led_frame,
             text="FAIL",
@@ -359,7 +359,7 @@ class TestApp:
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         
         # Treeview
-        columns = ['時間', '序列號', 'RM 序號', 'Power LED', 'RM LED', 'BT LED']
+        columns = ['時間', '序列號', 'RM 序號', 'Power LED', 'RM LCM', 'BT LED']
         for i in range(1, 5):
             columns.append(f'OUT{i}_L')
             columns.append(f'OUT{i}_R')
@@ -386,8 +386,8 @@ class TestApp:
         self.result_tree.heading('Power LED', text='Power LED')
         self.result_tree.column('Power LED', width=80, anchor='center')
         
-        self.result_tree.heading('RM LED', text='RM LED')
-        self.result_tree.column('RM LED', width=80, anchor='center')
+        self.result_tree.heading('RM LCM', text='RM LCM')
+        self.result_tree.column('RM LCM', width=80, anchor='center')
         
         self.result_tree.heading('BT LED', text='BT LED')
         self.result_tree.column('BT LED', width=80, anchor='center')
@@ -555,7 +555,7 @@ class TestApp:
                         row.get('序列號', ''),
                         row.get('RM 序號', ''),
                         row.get('Power LED', ''),
-                        row.get('RM LED', ''),
+                        row.get('RM LCM', ''),
                         row.get('BT LED', '')
                     ]
                     for i in range(1, 5):
@@ -656,7 +656,7 @@ class TestApp:
         
         # 2. 檢查 RM LCM 相關 (如果已勾選)
         if self.rm_sn_enabled.get():
-            # 檢查 RM LED 按鈕狀態
+            # 檢查 RM LCM 按鈕狀態
             if self.rm_led_state == "FAIL":
                 return 'FAIL'
         
@@ -665,9 +665,9 @@ class TestApp:
     def save_measurement(self):
         """保存測量數據到 CSV 檔案"""
         # 檢查序列號邏輯
-        # 如果 Power LED 未勾選但 RM LED 已勾選,使用 RM 序號作為主序號
+        # 如果 Power LED 未勾選但 RM LCM 已勾選,使用 RM 序號作為主序號
         if not self.power_led_enabled.get() and self.rm_sn_enabled.get():
-            # Power LED 未勾選,RM LED 已勾選:使用 RM 序號作為主序號
+            # Power LED 未勾選,RM LCM 已勾選:使用 RM 序號作為主序號
             rm_serial_number = self.rm_sn_entry.get().strip()
             if not rm_serial_number:
                 messagebox.showwarning("警告", "請輸入 RM 序號!")
@@ -730,7 +730,7 @@ class TestApp:
                 for i in range(1, 5):
                     out_fields.append(f'OUT{i}_L')
                     out_fields.append(f'OUT{i}_R')
-                fieldnames = ['時間', '序列號', 'RM 序號', 'Power LED', 'RM LED', 'BT LED'] + out_fields + ['結果']
+                fieldnames = ['時間', '序列號', 'RM 序號', 'Power LED', 'RM LCM', 'BT LED'] + out_fields + ['結果']
                 writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
                 
                 if not file_exists:
@@ -746,7 +746,7 @@ class TestApp:
                     '序列號': serial_number,
                     'RM 序號': rm_serial_number,
                     'Power LED': save_power_led,
-                    'RM LED': save_rm_led,
+                    'RM LCM': save_rm_led,
                     'BT LED': save_bt_led,
                     **values,
                     '結果': result
@@ -1069,7 +1069,7 @@ class TestApp:
         if self.power_led_state == "FAIL":
             # 從 FAIL 切換到 PASS
             self.power_led_state = "PASS"
-            self.power_led_button.config(text="PASS", bg='#ff0000', fg='#ffffff')
+            self.power_led_button.config(text="PASS", bg='#4CAF50', fg='#ffffff')
             print("Power LED: PASS")
         else:
             # 從 PASS 切換到 FAIL
@@ -1079,17 +1079,17 @@ class TestApp:
         # TODO: 在這裡添加實際的 LED 控制邏輯
     
     def toggle_rm_led(self):
-        """切換 RM LED 狀態"""
+        """切換 RM LCM 狀態"""
         if self.rm_led_state == "FAIL":
             # 從 FAIL 切換到 PASS
             self.rm_led_state = "PASS"
-            self.rm_led_button.config(text="PASS", bg='#ff0000', fg='#ffffff')
-            print("RM LED: PASS")
+            self.rm_led_button.config(text="PASS", bg='#4CAF50', fg='#ffffff')
+            print("RM LCM: PASS")
         else:
             # 從 PASS 切換到 FAIL
             self.rm_led_state = "FAIL"
             self.rm_led_button.config(text="FAIL", bg='#ffffff', fg='#000000')
-            print("RM LED: FAIL")
+            print("RM LCM: FAIL")
         # TODO: 在這裡添加實際的 LED 控制邏輯
     
     def toggle_bt_led(self):
@@ -1097,7 +1097,7 @@ class TestApp:
         if self.bt_led_state == "FAIL":
             # 從 FAIL 切換到 PASS
             self.bt_led_state = "PASS"
-            self.bt_led_button.config(text="PASS", bg='#ff0000', fg='#ffffff')
+            self.bt_led_button.config(text="PASS", bg='#4CAF50', fg='#ffffff')
             print("BT LED: PASS")
         else:
             # 從 PASS 切換到 FAIL
@@ -1109,7 +1109,7 @@ class TestApp:
     def toggle_rm_sn_field(self):
         """切換 RM 序號欄位的啟用/禁用狀態"""
         if self.rm_sn_enabled.get():
-            # 啟用 RM 序號欄位和 RM LED 按鈕
+            # 啟用 RM 序號欄位和 RM LCM 按鈕
             self.rm_sn_label.config(fg='#000000', state='normal')
             self.rm_sn_entry.config(
                 state='normal',
@@ -1117,7 +1117,7 @@ class TestApp:
                 fg='#000000',
                 insertbackground='#000000'
             )
-            # 啟用 RM LED 按鈕並重置為 FAIL 狀態
+            # 啟用 RM LCM 按鈕並重置為 FAIL 狀態
             self.rm_led_state = "FAIL"
             self.rm_led_button.config(
                 state='normal',
@@ -1125,9 +1125,9 @@ class TestApp:
                 bg='#ffffff',
                 fg='#000000'
             )
-            print("RM 序號欄位和 RM LED 按鈕已啟用")
+            print("RM 序號欄位和 RM LCM 按鈕已啟用")
         else:
-            # 禁用 RM 序號欄位和 RM LED 按鈕
+            # 禁用 RM 序號欄位和 RM LCM 按鈕
             self.rm_sn_label.config(fg='#999999', state='disabled')
             self.rm_sn_entry.delete(0, tk.END)  # 清空內容
             self.rm_sn_entry.config(
@@ -1136,7 +1136,7 @@ class TestApp:
                 fg='#999999',
                 insertbackground='#999999'
             )
-            # 禁用 RM LED 按鈕並重置為 FAIL 狀態
+            # 禁用 RM LCM 按鈕並重置為 FAIL 狀態
             self.rm_led_state = "FAIL"
             self.rm_led_button.config(
                 state='disabled',
@@ -1144,7 +1144,7 @@ class TestApp:
                 bg='#e0e0e0',
                 fg='#999999'
             )
-            print("RM 序號欄位和 RM LED 按鈕已禁用")
+            print("RM 序號欄位和 RM LCM 按鈕已禁用")
     
     def toggle_power_led_features(self):
         """切換 Power LED 相關功能的啟用/禁用狀態"""
